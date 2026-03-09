@@ -505,7 +505,7 @@ function refreshAll() {
   }
 
   // Secao 2: Nao Florence
-  var naoFl = d.filter(function(r){ return r.motivo === "Demandas de Cuidados (Nao Florence)"; });
+  var naoFl = d.filter(function(r){ return r.motivo !== "Demandas de Cuidados (Florence)" && r.motivo !== "Não informado"; });
   var nFlN = naoFl.length;
   var pctNfl = n ? Math.round(nFlN/n*100) : 0;
   var apice = naoFl.filter(function(r){return r.desfecho==="Atendimento APICE";}).length;
