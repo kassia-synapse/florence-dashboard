@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clínica Florence — Jornada do Paciente</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #F7F4F0; color: #1C2B38; }
+.layout { display: flex; min-height: 100vh; }
+#sidebar { width: 248px; min-width: 248px; background: #0B4D6B; display: flex; flex-direction: column; box-shadow: 2px 0 12px rgba(0,0,0,0.15); transition: width 0.3s, min-width 0.3s; overflow: hidden; }
+#sidebar.collapsed { width: 48px; min-width: 48px; }
+.sidebar-header { padding: 16px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.1); min-height: 53px; }
+.sidebar-title { color: #fff; font-weight: 700; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.badge { background: #C9943A; border-radius: 10px; padding: 2px 7px; font-size: 11px; margin-left: 4px; }
+.toggle-btn { background: none; border: none; cursor: pointer; color: rgba(255,255,255,0.7); font-size: 20px; line-height: 1; flex-shrink: 0; }
+#sidebar-filters { padding: 12px 10px; overflow-y: auto; flex: 1; }
+#sidebar.collapsed #sidebar-filters { display: none; }
+#sidebar.collapsed .sidebar-title { display: none; }
+.clear-btn { width: 100%; margin-bottom: 12px; padding: 6px; background: rgba(201,148,58,0.25); border: 1px solid rgba(201,148,58,0.5); border-radius: 6px; color: #C9943A; font-size: 11px; cursor: pointer; font-weight: 600; display: none; }
+.filter-group { position: relative; margin-bottom: 10px; }
+.filter-btn { width: 100%; padding: 7px 10px; background: #fff; border: 1px solid #E8E2D9; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 12px; color: #1C2B38; font-family: inherit; }
+.filter-btn-label { font-weight: 600; color: #0B4D6B; }
+.filter-btn-info { color: #7A8A95; font-size: 11px; }
+.filter-dropdown { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 999; background: #fff; border: 1px solid #E8E2D9; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); max-height: 220px; overflow-y: auto; padding: 8px; }
+.filter-dropdown.open { display: block; }
+.filter-all { display: flex; align-items: center; gap: 6px; padding: 4px; cursor: pointer; font-size: 12px; font-style: italic; color: #7A8A95; border-bottom: 1px solid #E8E2D9; margin-bottom: 4px; }
+.filter-item { display: flex; align-items: center; gap: 6px; padding: 3px 4px; cursor: pointer; font-size: 12px; }
+#main { flex: 1; overflow: auto; padding: 24px 28px; }
+.header { margin-bottom: 24px; border-bottom: 2px solid #E8E2D9; padding-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+.header-accent { width: 4px; height: 32px; background: #C9943A; border-radius: 2px; flex-shrink: 0; }
+.header h1 { font-size: 22px; font-weight: 800; color: #0B4D6B; font-family: Georgia, serif; }
+.header p { font-size: 12px; color: #7A8A95; margin-top: 2px; }
+.kpis { display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
+.kpi { background: #fff; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); flex: 1; min-width: 130px; }
+.kpi-value { font-size: 28px; font-weight: 800; font-family: Georgia, serif; }
+.kpi-label { font-size: 12px; font-weight: 600; color: #1C2B38; margin-top: 2px; }
+.kpi-sub { font-size: 11px; color: #7A8A95; margin-top: 2px; }
+.section-header { margin: 28px 0 16px; display: flex; align-items: center; gap: 12px; }
+.section-accent { width: 4px; height: 24px; border-radius: 2px; flex-shrink: 0; }
+.section-header h2 { font-size: 15px; font-weight: 800; color: #0B4D6B; font-family: Georgia, serif; }
+.sbadge { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.card { background: #fff; border-radius: 14px; padding: 20px 20px 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.card.full { grid-column: 1 / -1; }
+.card h3 { font-size: 13px; font-weight: 700; color: #0B4D6B; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+.chart-wrap { position: relative; }
+.footer { margin-top: 20px; padding: 10px 16px; background: rgba(11,77,107,0.06); border-radius: 8px; font-size: 11px; color: #7A8A95; text-align: center; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div id="loading" style="position:fixed;inset:0;background:#F7F4F0;display:flex;align-items:center;justify-content:center;z-index:9999">
+  <div style="text-align:center">
+    <div style="width:48px;height:48px;border:4px solid #E8E2D9;border-top-color:#0B4D6B;border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 16px"></div>
+    <div style="font-size:14px;color:#0B4D6B;font-weight:600;font-family:Georgia,serif">Carregando dados...</div>
+    <div id="load-status" style="font-size:11px;color:#7A8A95;margin-top:6px">Conectando à planilha</div>
+  </div>
+</div>
+
+<div id="main-content" style="display:none;width:100%">
+<div class="layout">
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-title">FILTROS <span class="badge" id="active-badge" style="display:none"></span></span>
+      <button class="toggle-btn" onclick="toggleSidebar()">&#8249;</button>
+    </div>
+    <div id="sidebar-filters">
+      <button class="clear-btn" id="clear-btn" onclick="clearFilters()">Limpar filtros</button>
+      <div id="filter-container"></div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div class="header">
+      <div class="header-accent"></div>
+      <div style="flex:1">
+        <h1>Clínica Florence — Jornada do Paciente</h1>
+        <p id="header-sub">Leads Qualificados · Dez/2025 – Mar/2026</p>
+        <span id="last-update" style="font-size:11px;color:#4A7C6A;font-weight:600;background:rgba(74,124,106,0.1);padding:3px 8px;border-radius:20px;margin-top:4px;display:inline-block"></span>
+      </div>
+      <button onclick="loadData()" style="background:#0B4D6B;border:none;color:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:12px;font-weight:600;flex-shrink:0">Atualizar</button>
+    </div>
+
+    <!-- Secao 1: Visao Geral -->
+    <div class="kpis" id="kpis-geral"></div>
+    <div class="charts">
+      <div class="card full"><h3>Volume de Leads por Mes</h3><div class="chart-wrap" style="height:180px"><canvas id="c-mes"></canvas></div></div>
+      <div class="card"><h3>Canal de Entrada</h3><div class="chart-wrap" style="height:220px"><canvas id="c-canal"></canvas></div></div>
+      <div class="card"><h3>Origem de Aquisicao</h3><div class="chart-wrap" style="height:220px"><canvas id="c-origem"></canvas></div></div>
+      <div class="card"><h3>Demanda de Cuidado</h3><div class="chart-wrap" style="height:260px"><canvas id="c-demanda"></canvas></div></div>
+      <div class="card"><h3>Desfecho do Atendimento</h3><div class="chart-wrap" style="height:260px"><canvas id="c-desfecho"></canvas></div></div>
+      <div class="card"><h3>Motivo do Contato</h3><div class="chart-wrap" style="height:220px"><canvas id="c-motivo"></canvas></div></div>
+      <div class="card"><h3>Distribuicao de Prioridade</h3><div class="chart-wrap" style="height:220px"><canvas id="c-prioridade"></canvas></div></div>
+      <div class="card"><h3>Top Cidades</h3><div class="chart-wrap" style="height:220px"><canvas id="c-cidades"></canvas></div></div>
+      <div class="card"><h3>Top Convenios</h3><div class="chart-wrap" style="height:260px"><canvas id="c-convenios"></canvas></div></div>
+      <div class="card"><h3>Barreiras para Conversao</h3><div class="chart-wrap" style="height:260px"><canvas id="c-barreiras"></canvas></div></div>
+      <div class="card full"><h3>Categoria Nao Atendida</h3><div class="chart-wrap" style="height:200px"><canvas id="c-cat"></canvas></div></div>
+    </div>
+
+    <!-- Secao 2: Demandas Nao Atendidas -->
+    <div class="section-header">
+      <div class="section-accent" style="background:#C0434B"></div>
+      <h2>Demandas Nao Atendidas pela Florence</h2>
+      <span id="badge-nfl" class="sbadge" style="background:rgba(192,67,75,0.1);color:#C0434B"></span>
+    </div>
+    <div class="kpis" id="kpis-nfl"></div>
+    <div class="charts">
+      <div class="card"><h3>Categoria da Demanda Nao Atendida</h3><div class="chart-wrap" style="height:240px"><canvas id="c-nfl-cat"></canvas></div></div>
+      <div class="card"><h3>Especialidade / Servico Buscado</h3><div class="chart-wrap" style="height:240px"><canvas id="c-nfl-esp"></canvas></div></div>
+      <div class="card"><h3>De Onde Vieram Esses Leads</h3><div class="chart-wrap" style="height:220px"><canvas id="c-nfl-origem"></canvas></div></div>
+      <div class="card"><h3>Canal de Entrada</h3><div class="chart-wrap" style="height:220px"><canvas id="c-nfl-canal"></canvas></div></div>
+      <div class="card full"><h3>Evolucao Mensal - Demandas Nao Atendidas</h3><div class="chart-wrap" style="height:180px"><canvas id="c-nfl-mes"></canvas></div></div>
+      <div class="card full"><h3>Hospitais de Origem dos Leads Internados</h3><div class="chart-wrap" style="height:220px"><canvas id="c-hosp"></canvas></div></div>
+    </div>
+
+    <!-- Secao 3: Tentativas de Contato -->
+    <div class="section-header">
+      <div class="section-accent" style="background:#1A7A8A"></div>
+      <h2>Tentativas de Contato x Efetividade</h2>
+    </div>
+    <div class="kpis" id="kpis-tent"></div>
+    <div class="charts">
+      <div class="card"><h3>Retorno Efetivo por Nr de Tentativas</h3><div class="chart-wrap" style="height:240px"><canvas id="c-tent-ret"></canvas></div></div>
+      <div class="card"><h3>Distribuicao de Tentativas de Resgate</h3><div class="chart-wrap" style="height:240px"><canvas id="c-tent-dist"></canvas></div></div>
+    </div>
+
+    <div class="footer" id="footer"></div>
+  </div>
+</div>
+</div>
+
+<script>
+var CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQWKvv95yciI_0Jt67RRdWRhV0XcIFqehV1oPBHdQNyWCuQkFwbmSNHH8LgSDZu1guC6JgCV0w4hShT/pub?gid=1877751915&single=true&output=csv";
+var MESES_ORDER = ["Dezembro","Janeiro","Fevereiro","Marco"];
+var PIE_COLORS = ["#0B4D6B","#C9943A","#1A7A8A","#C0434B","#4A7C6A","#6B5E8C","#8AA5B0","#D4A96A","#5BA3B0","#E07070","#8CB89C","#B08CB8"];
+var EX = ["Não informado","Não se aplica","Não se Aplica","Não Informado",""];
+var RAW = [];
+var charts = {};
+var filters = {};
+var filterDefs = [
+  {key:"mes",label:"Mes"},
+  {key:"canal",label:"Canal de Entrada"},
+  {key:"retorno",label:"Retorno Efetivo"},
+  {key:"motivo",label:"Motivo do Contato"},
+  {key:"demanda",label:"Demanda de Cuidado"},
+  {key:"prioridade",label:"Prioridade"},
+  {key:"desfecho",label:"Desfecho"},
+  {key:"origem",label:"Origem de Aquisicao"},
+  {key:"cidade",label:"Cidade"},
+  {key:"convenio",label:"Convenio"}
+];
+
+function splitLine(line) {
+  var result = [], cur = "", inQ = false;
+  for (var i = 0; i < line.length; i++) {
+    var c = line[i];
+    if (c === '"') { inQ = !inQ; }
+    else if (c === ',' && !inQ) { result.push(cur); cur = ""; }
+    else { cur += c; }
+  }
+  result.push(cur);
+  return result;
+}
+
+function parseCSV(text) {
+  var lines = text.split(/\r?\n/);
+  var headers = splitLine(lines[0]);
+  var records = [];
+  for (var i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    var cols = splitLine(lines[i]);
+    // Conta lead se coluna A tiver um número (formula só gera numero em linhas reais)
+    if (!cols[0] || isNaN(Number(cols[0].trim())) || cols[0].trim() === "") continue;
+    var obj = {};
+    for (var j = 0; j < headers.length; j++) obj[headers[j]] = (cols[j] || "").trim();
+    records.push(obj);
+  }
+  return records;
+}
+
+function norm(campo, v) {
+  if (!v || !v.trim()) return "Não informado";
+  v = v.trim();
+  if (campo === "demanda" && (v === "Não Internação - Consultas" || v === "Não internação (Consultas)")) return "Não Internação (Consultas)";
+  if (campo === "prioridade" && v === "Não se Aplica") return "Não se aplica";
+  if (campo === "prioridade" && v === "Não informando") return "Não informado";
+  if (campo === "origem" && v === "Não Informado") return "Não informado";
+  if (campo === "origem" && v === "Profissional de saúde") return "Profissional de Saúde";
+  if (campo === "motivo" && v.indexOf("ADM") === 0 && v.indexOf("/") === -1) return "ADM (Fin Fat Sup)";
+  // Teste Growth removido — não existe mais na planilha
+  return v;
+}
+
+function csvToLeads(rows) {
+  var mapa = {
+    "Mês_Nome": "mes",
+    "Data do Contato": "data_contato",
+    "Retorno Inicial Efetivo?": "retorno",
+    "Canal de Entrada (Onde Falou Com Você 1ª Vez)": "canal",
+    "Motivo do Contato (Dor)": "motivo",
+    "Demanda de Cuidado": "demanda",
+    "Origem de Aquisição (De Onde Veio?)": "origem",
+    "Desfecho do Atendimento": "desfecho",
+    "Prioridade": "prioridade",
+    "Cidade do Contactante": "cidade",
+    "UF": "uf",
+    "Convênio do Paciente": "convenio",
+    "Qual a principal Barreira para Conversão Imediata?": "barreira",
+    "Qual o principal motivo da perda?": "motivo_perda",
+    "Categoria_Nao_Atendida": "cat_nao_atendida",
+    "Especificacao_Nao_Atendida": "especificacao",
+    "Se Hospital, qual o nome?": "hospital",
+    "Internado?": "internado",
+    "1ª Tentativa de Resgaste": "tent1",
+    "2ª Tentativa de Resgaste": "tent2",
+    "3ª Tentativa de Resgaste": "tent3"
+  };
+  var leads = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i], lead = {}, skip = false;
+    var keys = Object.keys(mapa);
+    for (var k = 0; k < keys.length; k++) {
+      var col = keys[k], campo = mapa[col];
+      var raw = row[col] || "";
+      if (campo === "data_contato" || campo === "hospital" || campo === "internado" || campo === "tent1" || campo === "tent2" || campo === "tent3") {
+        lead[campo] = raw.trim();
+      } else {
+        var val = norm(campo, raw);
+        if (val === null) { skip = true; break; }
+        lead[campo] = val;
+      }
+    }
+    if (!skip) leads.push(lead);
+  }
+  return leads;
+}
+
+function loadData() {
+  var loading = document.getElementById("loading");
+  var mainContent = document.getElementById("main-content");
+  loading.style.display = "flex";
+  mainContent.style.display = "none";
+  document.getElementById("load-status").textContent = "Conectando a planilha...";
+
+  fetch(CSV_URL)
+    .then(function(res) {
+      if (!res.ok) throw new Error("Erro HTTP " + res.status);
+      document.getElementById("load-status").textContent = "Processando dados...";
+      return res.text();
+    })
+    .then(function(text) {
+      RAW = csvToLeads(parseCSV(text));
+
+      // Data mais recente
+      var maxMs = 0;
+      for (var i = 0; i < RAW.length; i++) {
+        var d = RAW[i].data_contato;
+        if (!d || !d.trim()) continue;
+        var parts = d.split(/[\/\-]/);
+        var dt = null;
+        if (parts.length === 3) {
+          if (parts[0].length <= 2) dt = new Date(+parts[2], +parts[1]-1, +parts[0]);
+          else dt = new Date(+parts[0], +parts[1]-1, +parts[2]);
+        }
+        if (dt && !isNaN(dt.getTime()) && dt.getTime() > maxMs) maxMs = dt.getTime();
+      }
+      var dataLabel = "";
+      if (maxMs > 0) {
+        dataLabel = " · Lead mais recente: " + new Date(maxMs).toLocaleDateString("pt-BR", {day:"2-digit",month:"2-digit",year:"numeric"});
+      }
+      var now = new Date();
+      document.getElementById("last-update").textContent =
+        "Atualizado as " + now.toLocaleTimeString("pt-BR", {hour:"2-digit",minute:"2-digit"}) + dataLabel;
+
+      buildFilters();
+      refreshAll();
+
+      loading.style.display = "none";
+      mainContent.style.display = "block";
+    })
+    .catch(function(err) {
+      loading.innerHTML = '<div style="text-align:center;color:#C0434B;max-width:480px;padding:24px">' +
+        '<div style="font-size:40px;margin-bottom:12px">Warning</div>' +
+        '<div style="font-size:16px;font-weight:700;margin-bottom:8px">Erro ao carregar dados</div>' +
+        '<div style="font-size:13px;color:#7A8A95;margin-bottom:16px">' + err.message + '</div>' +
+        '<button onclick="loadData()" style="padding:8px 20px;background:#0B4D6B;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px">Tentar novamente</button>' +
+        '</div>';
+    });
+}
+
+function getOptions(key) {
+  var seen = {}, vals = [];
+  for (var i = 0; i < RAW.length; i++) {
+    var v = RAW[i][key];
+    if (v && !seen[v]) { seen[v] = true; vals.push(v); }
+  }
+  vals.sort();
+  if (key === "mes") {
+    var ordered = [];
+    for (var m = 0; m < MESES_ORDER.length; m++) if (vals.indexOf(MESES_ORDER[m]) >= 0) ordered.push(MESES_ORDER[m]);
+    return ordered;
+  }
+  if (key === "retorno") return ["Sim","Nao"];
+  return vals;
+}
+
+function buildFilters() {
+  var container = document.getElementById("filter-container");
+  container.innerHTML = "";
+  for (var fi = 0; fi < filterDefs.length; fi++) {
+    (function(def) {
+      filters[def.key] = [];
+      var opts = getOptions(def.key);
+      var group = document.createElement("div");
+      group.className = "filter-group";
+      var cbHtml = "";
+      for (var oi = 0; oi < opts.length; oi++) {
+        var esc = opts[oi].replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        cbHtml += '<label class="filter-item"><input type="checkbox" class="cb-' + def.key + '" value="' + esc + '" checked onchange="onFC(\'' + def.key + '\')"><span>' + opts[oi] + '</span></label>';
+      }
+      group.innerHTML =
+        '<button class="filter-btn" onclick="toggleDD(\'dd-' + def.key + '\')">' +
+          '<span class="filter-btn-label">' + def.label + '</span>' +
+          '<span class="filter-btn-info" id="info-' + def.key + '">Todos</span>' +
+        '</button>' +
+        '<div class="filter-dropdown" id="dd-' + def.key + '">' +
+          '<label class="filter-all"><input type="checkbox" id="all-' + def.key + '" checked onchange="toggleAll(\'' + def.key + '\')"> Todos</label>' +
+          cbHtml +
+        '</div>';
+      container.appendChild(group);
+    })(filterDefs[fi]);
+  }
+  document.addEventListener("click", function(e) {
+    if (!e.target.closest(".filter-group"))
+      document.querySelectorAll(".filter-dropdown.open").forEach(function(d) { d.classList.remove("open"); });
+  });
+}
+
+function toggleDD(id) {
+  var dd = document.getElementById(id);
+  var was = dd.classList.contains("open");
+  document.querySelectorAll(".filter-dropdown.open").forEach(function(d) { d.classList.remove("open"); });
+  if (!was) dd.classList.add("open");
+}
+
+function onFC(key) {
+  var checked = [], all = document.querySelectorAll(".cb-" + key);
+  all.forEach(function(cb) { if (cb.checked) checked.push(cb.value); });
+  filters[key] = checked.length === all.length ? [] : checked;
+  var allCb = document.getElementById("all-" + key);
+  if (allCb) allCb.checked = checked.length === all.length;
+  var info = document.getElementById("info-" + key);
+  if (info) info.textContent = filters[key].length === 0 ? "Todos" : filters[key].length + " sel.";
+  refreshAll();
+}
+
+function toggleAll(key) {
+  var allCb = document.getElementById("all-" + key);
+  document.querySelectorAll(".cb-" + key).forEach(function(cb) { cb.checked = allCb.checked; });
+  filters[key] = [];
+  var info = document.getElementById("info-" + key);
+  if (info) info.textContent = "Todos";
+  refreshAll();
+}
+
+function clearFilters() {
+  for (var fi = 0; fi < filterDefs.length; fi++) {
+    var key = filterDefs[fi].key;
+    filters[key] = [];
+    document.querySelectorAll(".cb-" + key).forEach(function(cb) { cb.checked = true; });
+    var allCb = document.getElementById("all-" + key);
+    if (allCb) allCb.checked = true;
+    var info = document.getElementById("info-" + key);
+    if (info) info.textContent = "Todos";
+  }
+  refreshAll();
+}
+
+function toggleSidebar() {
+  var sb = document.getElementById("sidebar");
+  sb.classList.toggle("collapsed");
+  sb.querySelector(".toggle-btn").textContent = sb.classList.contains("collapsed") ? ">" : "<";
+}
+
+function getFiltered() {
+  return RAW.filter(function(r) {
+    for (var fi = 0; fi < filterDefs.length; fi++) {
+      var key = filterDefs[fi].key;
+      if (filters[key] && filters[key].length > 0 && filters[key].indexOf(r[key]) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function countBy(arr, key, top, excludes) {
+  excludes = excludes || [];
+  var map = {};
+  for (var i = 0; i < arr.length; i++) {
+    var v = arr[i][key] || "Nao informado";
+    if (excludes.indexOf(v) === -1) map[v] = (map[v] || 0) + 1;
+  }
+  var entries = Object.entries(map).sort(function(a,b) { return b[1]-a[1]; });
+  if (top) entries = entries.slice(0, top);
+  return { labels: entries.map(function(e){return e[0];}), values: entries.map(function(e){return e[1];}) };
+}
+
+function mkHBar(id, data, color) {
+  var ctx = document.getElementById(id); if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "bar",
+    data: { labels: data.labels, datasets: [{ data: data.values, backgroundColor: color, borderRadius: 4, label: "Leads" }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { grid: { color: "#E8E2D9" }, ticks: { font: {size:10} } }, y: { ticks: { font: {size:10} }, grid: { display: false } } }
+    }
+  });
+}
+
+function mkVBar(id, datasets, labels) {
+  var ctx = document.getElementById(id); if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "bar",
+    data: { labels: labels, datasets: datasets },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { font: {size:11} } } },
+      scales: { x: { grid: { display: false }, ticks: { font: {size:11} } }, y: { grid: { color: "#E8E2D9" }, ticks: { font: {size:10} } } }
+    }
+  });
+}
+
+function mkPie(id, data) {
+  var ctx = document.getElementById(id); if (!ctx) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "doughnut",
+    data: { labels: data.labels, datasets: [{ data: data.values, backgroundColor: PIE_COLORS.slice(0, data.labels.length), borderWidth: 2, borderColor: "#fff" }] },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { font: {size:10}, boxWidth: 12, padding: 8 } } }
+    }
+  });
+}
+
+function refreshAll() {
+  var d = getFiltered();
+  var n = d.length;
+
+  var active = filterDefs.filter(function(f) { return filters[f.key] && filters[f.key].length > 0; }).length;
+  var badge = document.getElementById("active-badge");
+  var clearBtn = document.getElementById("clear-btn");
+  badge.style.display = active > 0 ? "inline" : "none";
+  badge.textContent = active;
+  clearBtn.style.display = active > 0 ? "block" : "none";
+  if (active > 0) clearBtn.textContent = "Limpar filtros (" + active + ")";
+
+  document.getElementById("header-sub").textContent =
+    "Leads Qualificados · Dez/2025 – Mar/2026 · " + n + " de " + RAW.length + " registros";
+
+  // KPIs Gerais
+  var retSim = d.filter(function(r){return r.retorno==="Sim";}).length;
+  var retNao = d.filter(function(r){return r.retorno==="Nao";}).length;
+  var retPct = n ? Math.round(retSim/n*100) : 0;
+  var alta = d.filter(function(r){return r.prioridade==="Alta";}).length;
+  var admitidos = d.filter(function(r){return r.desfecho==="Admitido SALVADOR";}).length;
+  document.getElementById("kpis-geral").innerHTML =
+    '<div class="kpi" style="border-left:4px solid #0B4D6B"><div class="kpi-value" style="color:#0B4D6B">'+n+'</div><div class="kpi-label">Total de Leads</div><div class="kpi-sub">de '+RAW.length+' total</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #1A7A8A"><div class="kpi-value" style="color:#1A7A8A">'+retPct+'%</div><div class="kpi-label">Retorno Efetivo</div><div class="kpi-sub">'+retSim+' de '+n+'</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #C0434B"><div class="kpi-value" style="color:#C0434B">'+retNao+'</div><div class="kpi-label">Sem Retorno</div><div class="kpi-sub">'+(n?Math.round(retNao/n*100):0)+'% do total</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #C9943A"><div class="kpi-value" style="color:#C9943A">'+alta+'</div><div class="kpi-label">Alta Prioridade</div><div class="kpi-sub">leads criticos</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #4A7C6A"><div class="kpi-value" style="color:#4A7C6A">'+admitidos+'</div><div class="kpi-label">Admitidos (SSA)</div><div class="kpi-sub">conversoes diretas</div></div>';
+
+  // Graficos gerais
+  var mesLabels = MESES_ORDER.filter(function(m){ return RAW.some(function(r){return r.mes===m;}); });
+  mkVBar("c-mes", [
+    {label:"Total", data:mesLabels.map(function(m){return d.filter(function(r){return r.mes===m;}).length;}), backgroundColor:"#0B4D6B", borderRadius:[4,4,0,0]},
+    {label:"Ret. Sim", data:mesLabels.map(function(m){return d.filter(function(r){return r.mes===m&&r.retorno==="Sim";}).length;}), backgroundColor:"#1A7A8A", borderRadius:[4,4,0,0]}
+  ], mesLabels);
+
+  mkPie("c-canal",    countBy(d, "canal", 8));
+  mkHBar("c-origem",   countBy(d, "origem",    8, EX), "#1A7A8A");
+  mkHBar("c-demanda",  countBy(d, "demanda",  10, EX), "#C9943A");
+  mkHBar("c-desfecho", countBy(d, "desfecho",  8, EX), "#C0434B");
+  mkHBar("c-motivo",   countBy(d, "motivo",    8, EX), "#6B5E8C");
+  mkPie("c-prioridade", countBy(d, "prioridade", 6));
+  mkHBar("c-cidades",   countBy(d, "cidade",   8, EX), "#4A7C6A");
+  mkHBar("c-convenios", countBy(d, "convenio",10, EX), "#5BA3B0");
+  mkHBar("c-barreiras", countBy(d, "barreira", 8, EX), "#C0434B");
+
+  var catData = countBy(d, "cat_nao_atendida", 10, ["Nao informado"]);
+  var ctxCat = document.getElementById("c-cat");
+  if (ctxCat) {
+    if (charts["c-cat"]) charts["c-cat"].destroy();
+    charts["c-cat"] = new Chart(ctxCat, {
+      type:"bar",
+      data:{labels:catData.labels, datasets:[{data:catData.values, backgroundColor:"#C9943A", borderRadius:[4,4,0,0], label:"Leads"}]},
+      options:{responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{x:{grid:{display:false}, ticks:{font:{size:10}, maxRotation:25}}, y:{grid:{color:"#E8E2D9"}, ticks:{font:{size:10}}}}
+      }
+    });
+  }
+
+  // Secao 2: Nao Florence
+  var naoFl = d.filter(function(r){ return r.motivo === "Demandas de Cuidados (Nao Florence)"; });
+  var nFlN = naoFl.length;
+  var pctNfl = n ? Math.round(nFlN/n*100) : 0;
+  var apice = naoFl.filter(function(r){return r.desfecho==="Atendimento APICE";}).length;
+  var perdidos = naoFl.filter(function(r){return r.desfecho==="Demanda Nao Encaminhada";}).length;
+  var badge2 = document.getElementById("badge-nfl");
+  if (badge2) badge2.textContent = nFlN + " leads";
+  document.getElementById("kpis-nfl").innerHTML =
+    '<div class="kpi" style="border-left:4px solid #C0434B"><div class="kpi-value" style="color:#C0434B">'+nFlN+'</div><div class="kpi-label">Total Nao Atendidas</div><div class="kpi-sub">'+pctNfl+'% do total de leads</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #C9943A"><div class="kpi-value" style="color:#C9943A">'+apice+'</div><div class="kpi-label">Direcionados ao Apice</div><div class="kpi-sub">reaproveitamento interno</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #7A8A95"><div class="kpi-value" style="color:#7A8A95">'+perdidos+'</div><div class="kpi-label">Nao Encaminhados</div><div class="kpi-sub">oportunidade de parceria</div></div>';
+
+  mkHBar("c-nfl-cat",    countBy(naoFl, "cat_nao_atendida", 10, EX), "#C0434B");
+  mkHBar("c-nfl-esp",    countBy(naoFl, "especificacao",    10, EX), "#C9943A");
+  mkPie("c-nfl-origem",  countBy(naoFl, "origem",            8, EX));
+  mkPie("c-nfl-canal",   countBy(naoFl, "canal",             6));
+  mkVBar("c-nfl-mes", [
+    {label:"Demandas Nao Atendidas", data:mesLabels.map(function(m){return naoFl.filter(function(r){return r.mes===m;}).length;}), backgroundColor:"#C0434B", borderRadius:[4,4,0,0]}
+  ], mesLabels);
+
+  var hosps = d.filter(function(r){ return r.hospital && r.hospital.trim() !== "" && EX.indexOf(r.hospital) === -1; });
+  mkHBar("c-hosp", countBy(hosps, "hospital", 12, EX), "#6B5E8C");
+
+  // Secao 3: Tentativas
+  function nTent(r) {
+    var t = 0;
+    if (r.tent1 && r.tent1.trim()) t++;
+    if (r.tent2 && r.tent2.trim()) t++;
+    if (r.tent3 && r.tent3.trim()) t++;
+    return t;
+  }
+  var g0 = d.filter(function(r){return nTent(r)===0;});
+  var g1 = d.filter(function(r){return nTent(r)===1;});
+  var g2 = d.filter(function(r){return nTent(r)===2;});
+  var g3 = d.filter(function(r){return nTent(r)===3;});
+  var groups = [g0,g1,g2,g3];
+  var tentLabels = ["0 tentativas","1 tentativa","2 tentativas","3 tentativas"];
+
+  var comR = g1.length+g2.length+g3.length;
+  var retCom = 0;
+  for (var gi = 1; gi < groups.length; gi++) for (var ri = 0; ri < groups[gi].length; ri++) if (groups[gi][ri].retorno==="Sim") retCom++;
+  var retSem2 = g0.filter(function(r){return r.retorno==="Sim";}).length;
+  var pctCom = comR ? Math.round(retCom/comR*100) : 0;
+  var pctSem2 = g0.length ? Math.round(retSem2/g0.length*100) : 0;
+  var pctG3 = g3.length ? Math.round(g3.filter(function(r){return r.retorno==="Sim";}).length/g3.length*100) : 0;
+  document.getElementById("kpis-tent").innerHTML =
+    '<div class="kpi" style="border-left:4px solid #8AA5B0"><div class="kpi-value" style="color:#8AA5B0">'+g0.length+'</div><div class="kpi-label">Sem Tentativa de Resgate</div><div class="kpi-sub">'+pctSem2+'% retornaram mesmo assim</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #1A7A8A"><div class="kpi-value" style="color:#1A7A8A">'+comR+'</div><div class="kpi-label">Com Tentativa de Resgate</div><div class="kpi-sub">'+pctCom+'% de retorno efetivo</div></div>'+
+    '<div class="kpi" style="border-left:4px solid #C9943A"><div class="kpi-value" style="color:#C9943A">'+g3.length+'</div><div class="kpi-label">3 Tentativas</div><div class="kpi-sub">'+pctG3+'% de conversao</div></div>';
+
+  mkVBar("c-tent-ret", [
+    {label:"Total", data:groups.map(function(g){return g.length;}), backgroundColor:"#8AA5B0", borderRadius:[4,4,0,0]},
+    {label:"Retorno Sim", data:groups.map(function(g){return g.filter(function(r){return r.retorno==="Sim";}).length;}), backgroundColor:"#1A7A8A", borderRadius:[4,4,0,0]}
+  ], tentLabels);
+  mkPie("c-tent-dist", {labels:tentLabels, values:groups.map(function(g){return g.length;})});
+
+  document.getElementById("footer").textContent =
+    "3 arquivos · Dezembro 2025 – Marco 2026 · " + RAW.length + " leads processados · Clinica Florence";
+}
+
+loadData();
+</script>
+</body>
+</html>
