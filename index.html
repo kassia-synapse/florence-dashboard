@@ -216,7 +216,8 @@ function csvToLeads(rows) {
     "Internado?": "internado",
     "1ª Tentativa de Resgaste": "tent1",
     "2ª Tentativa de Resgaste": "tent2",
-    "3ª Tentativa de Resgaste": "tent3"
+    "3ª Tentativa de Resgaste": "tent3",
+    "Direcionamento": "direcionamento"
   };
   var leads = [];
   for (var i = 0; i < rows.length; i++) {
@@ -225,7 +226,7 @@ function csvToLeads(rows) {
     for (var k = 0; k < keys.length; k++) {
       var col = keys[k], campo = mapa[col];
       var raw = row[col] || "";
-      if (campo === "data_contato" || campo === "hospital" || campo === "internado" || campo === "tent1" || campo === "tent2" || campo === "tent3") {
+      if (campo === "data_contato" || campo === "hospital" || campo === "internado" || campo === "tent1" || campo === "tent2" || campo === "tent3" || campo === "direcionamento") {
         lead[campo] = raw.trim();
       } else {
         var val = norm(campo, raw);
@@ -508,7 +509,7 @@ function refreshAll() {
   var naoFl = d.filter(function(r){ return r.motivo !== "Demandas de Cuidados (Florence)" && r.motivo !== "Não informado"; });
   var nFlN = naoFl.length;
   var pctNfl = n ? Math.round(nFlN/n*100) : 0;
-  var apice = naoFl.filter(function(r){return r.desfecho==="Atendimento APICE";}).length;
+  var apice = naoFl.filter(function(r){return r.direcionamento === "Clínica Ápice";}).length;
   var perdidos = naoFl.filter(function(r){return r.desfecho==="Demanda Nao Encaminhada";}).length;
   var badge2 = document.getElementById("badge-nfl");
   if (badge2) badge2.textContent = nFlN + " leads";
